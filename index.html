@@ -1,0 +1,360 @@
+# finale<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wristband Alert Dashboard — Natural Disaster & SOS</title>
+
+  <!-- Leaflet for simple map preview (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-sA+e2k0s4x9Gg0s0Gkq2Q8gq4k2Gq5R0t+0VY3Dg3nM=" crossorigin=""/>
+
+  <style>
+    /* Simple modern dashboard styling - single-file CSS */
+    :root{
+      --bg:#0f172a; --card:#0b1220; --muted:#94a3b8; --accent:#06b6d4; --danger:#ef4444; --glass: rgba(255,255,255,0.04);
+      --radius:12px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Roboto,system-ui,Helvetica,Arial;background:linear-gradient(180deg,#071029 0%, #071827 100%);color:#e6eef6}
+    .app{display:grid;grid-template-columns:320px 1fr;gap:20px;padding:20px;height:100vh}
+
+    /* Sidebar */
+    .sidebar{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:18px;border-radius:var(--radius);box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .brand{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#0ea5a8);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .h1{font-size:16px;font-weight:700}
+    .muted{color:var(--muted);font-size:13px}
+
+    .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+    .card{background:var(--card);padding:12px;border-radius:10px}
+    .card h3{margin:0;font-size:14px}
+    .card p{margin:6px 0 0;color:var(--muted);font-size:12px}
+
+    /* Controls */
+    .controls{margin-top:16px}
+    .control-row{display:flex;gap:8px;margin-bottom:8px}
+    button, .btn{background:var(--glass);border:1px solid rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;color:inherit;cursor:pointer}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),#0ea5a8);color:#041126;border:none}
+    .danger{background:linear-gradient(90deg,#fb7185,#ef4444);border:none}
+
+    /* Main area */
+    .main{display:flex;flex-direction:column;gap:18px}
+    .top-row{display:flex;gap:18px}
+    .map-card{flex:1;min-height:360px;border-radius:12px;overflow:hidden}
+    #map{width:100%;height:100%}
+    .list-card{width:420px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px}
+
+    .alert{padding:10px;border-radius:10px;margin-bottom:8px;background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));display:flex;align-items:center;justify-content:space-between}
+    .alert .meta{display:flex;gap:10px;align-items:center}
+    .dot{width:12px;height:12px;border-radius:50%}
+    .dot.safe{background:#10b981}
+    .dot.warn{background:#f59e0b}
+    .dot.danger{background:var(--danger)}
+
+    .log{height:160px;overflow:auto;padding:8px;background:rgba(255,255,255,0.02);border-radius:8px;font-size:13px}
+    .footer-ctrls{display:flex;gap:8px;align-items:center}
+
+    /* Responsive */
+    @media (max-width:900px){.app{grid-template-columns:1fr;grid-auto-rows:auto}.list-card{width:100%;order:2}.map-card{order:1}}
+
+    /* Tiny utilities */
+    .small{font-size:13px;color:var(--muted)}
+    .device-row{display:flex;align-items:center;justify-content:space-between;padding:8px;border-radius:8px;background:rgba(255,255,255,0.01);margin-bottom:8px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">WB</div>
+        <div>
+          <div class="h1">Wristband Alert Dashboard</div>
+          <div class="muted">Tourist safety · Natural disaster & SOS monitoring</div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="card">
+          <h3 id="total-devices">--</h3>
+          <p>Wristbands registered</p>
+        </div>
+        <div class="card">
+          <h3 id="active-alerts">0</h3>
+          <p>Active alerts</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div style="margin-top:10px;font-weight:600">Controls</div>
+        <div class="control-row">
+          <button class="btn" id="btn-simulate">Simulate Alert</button>
+          <button class="btn" id="btn-clear">Clear Alerts</button>
+        </div>
+        <div class="control-row">
+          <button class="btn btn-primary" id="btn-broadcast">Broadcast Warning</button>
+          <button class="btn danger" id="btn-evac">Trigger Evacuation</button>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="small">Export / Logs</div>
+          <div class="control-row">
+            <button class="btn" id="btn-export">Export CSV</button>
+            <button class="btn" id="btn-download-log">Download Log</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;font-size:13px;color:var(--muted)">Connectivity</div>
+      <div style="margin-top:8px" id="connectivity-list">
+        <!-- device connectivity list populated by JS -->
+      </div>
+
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+      <div class="top-row">
+        <div class="map-card card">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:8px">
+            <div>
+              <div style="font-weight:700">Live Map</div>
+              <div class="small">Real-time locations of wristbands & active alerts</div>
+            </div>
+            <div class="small">Time: <span id="now">--</span></div>
+          </div>
+          <div id="map"></div>
+        </div>
+
+        <div class="list-card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">Active Alerts</div>
+            <div class="small">filter: <select id="filter-level"><option value="all">All</option><option value="danger">Danger</option><option value="warn">Warning</option><option value="safe">Safe</option></select></div>
+          </div>
+          <div id="alerts" style="margin-top:12px">
+            <!-- alerts inserted here -->
+          </div>
+
+          <div style="margin-top:12px;font-weight:700">Recent Activity</div>
+          <div class="log" id="activity-log"></div>
+
+          <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center">
+            <div class="small">Auto-notify: <input type="checkbox" id="auto-notify" checked></div>
+            <div class="footer-ctrls">
+              <button class="btn" id="ack-all">Acknowledge All</button>
+              <button class="btn btn-primary" id="contact-authorities">Contact Authorities</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- bottom: devices & quick actions -->
+      <div style="display:flex;gap:18px;align-items:flex-start">
+        <div style="flex:1;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px">
+          <div style="font-weight:700">Wristbands (Devices)</div>
+          <div id="devices" style="margin-top:10px"></div>
+        </div>
+
+        <div style="width:340px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px">
+          <div style="font-weight:700">Quick Actions</div>
+          <div style="margin-top:8px" class="small">Create manual alert (for tourists who can't trigger automatically)</div>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+            <input id="manual-name" placeholder="Name or ID" class="btn" />
+            <input id="manual-lat" placeholder="Latitude" class="btn" />
+            <input id="manual-lng" placeholder="Longitude" class="btn" />
+            <select id="manual-level" class="btn">
+              <option value="danger">Danger (SOS)</option>
+              <option value="warn">Warning</option>
+              <option value="safe">Safe</option>
+            </select>
+            <button class="btn danger" id="manual-alert">Create Alert</button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Leaflet script -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-XQoYMqMTK8LvdlxU/3j9g8LQ+0U6bS3Qd2v3q5mQm1w=" crossorigin=""></script>
+
+  <script>
+    // Single-file JS to simulate a wristband alert dashboard
+    // Data model: devices array, alerts array
+
+    const devicesKey = 'wb-devices-demo';
+    const alertsKey = 'wb-alerts-demo';
+
+    // Seed demo devices (persist to localStorage)
+    function seedDevices(){
+      if(localStorage.getItem(devicesKey)) return JSON.parse(localStorage.getItem(devicesKey));
+      const demo = [
+        {id:'WB-001', name:'Tourist A', lat:26.9124, lng:75.7873, battery:92, status:'ok'},
+        {id:'WB-002', name:'Tourist B', lat:26.9150, lng:75.8100, battery:78, status:'ok'},
+        {id:'WB-003', name:'Tourist C', lat:26.9000, lng:75.7900, battery:23, status:'low'},
+        {id:'WB-004', name:'Guide 1', lat:26.9050, lng:75.800, battery:65, status:'ok'},
+      ];
+      localStorage.setItem(devicesKey, JSON.stringify(demo));
+      return demo;
+    }
+
+    // Load / save helpers
+    function loadDevices(){ return JSON.parse(localStorage.getItem(devicesKey) || '[]'); }
+    function saveDevices(d){ localStorage.setItem(devicesKey, JSON.stringify(d)); }
+    function loadAlerts(){ return JSON.parse(localStorage.getItem(alertsKey) || '[]'); }
+    function saveAlerts(a){ localStorage.setItem(alertsKey, JSON.stringify(a)); }
+
+    // UI refs
+    const devicesEl = document.getElementById('devices');
+    const alertsEl = document.getElementById('alerts');
+    const logEl = document.getElementById('activity-log');
+    const totalDevicesEl = document.getElementById('total-devices');
+    const activeAlertsEl = document.getElementById('active-alerts');
+    const connectivityList = document.getElementById('connectivity-list');
+    const nowEl = document.getElementById('now');
+
+    // Map setup
+    const map = L.map('map', {preferCanvas:true}).setView([26.9124, 75.7873], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+    const markers = {};
+
+    // Render devices
+    function renderDevices(){
+      const ds = loadDevices();
+      devicesEl.innerHTML=''; connectivityList.innerHTML='';
+      totalDevicesEl.textContent = ds.length;
+      ds.forEach(d=>{
+        const row = document.createElement('div'); row.className='device-row';
+        row.innerHTML = `<div><div style="font-weight:700">${d.id} — ${d.name}</div><div class="small">Battery: ${d.battery}% · ${d.status}</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn" data-id="${d.id}" onclick="centerDevice('${d.id}')">Locate</button><button class="btn" onclick="toggleFakeAlert('${d.id}')">Trigger SOS</button></div>`;
+        devicesEl.appendChild(row);
+
+        // connectivity list
+        const conn = document.createElement('div'); conn.className='card'; conn.style.marginTop='8px';
+        conn.innerHTML = `<div style='display:flex;justify-content:space-between;align-items:center'><div><strong>${d.id}</strong><div class='small'>${d.name}</div></div><div class='small'>${d.status}</div></div>`;
+        connectivityList.appendChild(conn);
+
+        // Map marker
+        if(markers[d.id]){ markers[d.id].setLatLng([d.lat,d.lng]); }
+        else{ markers[d.id] = L.marker([d.lat,d.lng]).addTo(map).bindPopup(`${d.id} · ${d.name}`); }
+      });
+    }
+
+    // Render alerts
+    function renderAlerts(){
+      const al = loadAlerts();
+      const filter = document.getElementById('filter-level').value;
+      alertsEl.innerHTML='';
+      activeAlertsEl.textContent = al.length;
+      al.filter(a => filter === 'all' ? true : a.level === filter).forEach(a=>{
+        const div = document.createElement('div'); div.className='alert';
+        const dotCls = a.level === 'danger' ? 'danger' : (a.level==='warn'?'warn':'safe');
+        div.innerHTML = `<div class='meta'><div class='dot ${a.level === 'danger' ? 'danger' : (a.level==='warn'?'warn':'safe')}' style='width:14px;height:14px;border-radius:50%'></div><div><div style='font-weight:700'>${a.title}</div><div class='small'>${a.desc}</div></div></div>
+        <div style='display:flex;flex-direction:column;gap:6px'><div class='small'>${new Date(a.time).toLocaleString()}</div><div style='display:flex;gap:6px'><button class='btn' onclick="ack('${a.id}')">Acknowledge</button><button class='btn' onclick="panicCall('${a.id}')">Call for Help</button></div></div>`;
+        alertsEl.appendChild(div);
+      });
+    }
+
+    // Log helper
+    function log(msg){ const entry = `${new Date().toLocaleString()} — ${msg}`; const el = document.createElement('div'); el.textContent = entry; logEl.prepend(el); }
+
+    // Actions
+    function centerDevice(id){ const ds = loadDevices(); const d = ds.find(x=>x.id===id); if(d){ map.setView([d.lat,d.lng],15); markers[id].openPopup(); log(`Centered map on ${id}`); } }
+
+    // Acknowledge
+    function ack(id){ const alerts = loadAlerts(); const idx = alerts.findIndex(a=>a.id===id); if(idx>=0){ alerts.splice(idx,1); saveAlerts(alerts); renderAlerts(); log(`Acknowledged alert ${id}`); } }
+
+    // Call for help (simulated)
+    function panicCall(id){ const alerts = loadAlerts(); const a = alerts.find(x=>x.id===id); if(a){ alert(`Calling emergency contacts for ${a.title} at ${a.lat}, ${a.lng}`); log(`Emergency call placed for ${a.id}`); } }
+
+    // Toggle fake alert from a device
+    function toggleFakeAlert(id){ const ds = loadDevices(); const d = ds.find(x=>x.id===id); if(!d) return; const alerts = loadAlerts(); const newAlert = {id: 'AL-'+Date.now(), deviceId: d.id, title: `${d.name} · SOS`, desc: 'Automatic wristband-triggered SOS', lat: d.lat, lng: d.lng, level:'danger', time:Date.now()}; alerts.push(newAlert); saveAlerts(alerts); renderAlerts(); log(`Auto alert generated by ${d.id}`); // show marker
+      L.circle([d.lat,d.lng],{radius:80, color:'#ef4444', fillOpacity:0.12}).addTo(map);
+      if(document.getElementById('auto-notify').checked) browserNotify(`${newAlert.title}`, `${newAlert.desc}`);
+    }
+
+    // Browser notification helper
+    function browserNotify(title, body){ if(!('Notification' in window)) return; if(Notification.permission === 'granted'){ new Notification(title, {body}); }
+      else if(Notification.permission !== 'denied'){ Notification.requestPermission().then(p => { if(p==='granted') new Notification(title,{body}); }); }
+    }
+
+    // Manual create alert
+    document.getElementById('manual-alert').addEventListener('click', ()=>{
+      const name = document.getElementById('manual-name').value || 'Manual';
+      const lat = parseFloat(document.getElementById('manual-lat').value) || (26.9124 + (Math.random()-0.5)/100);
+      const lng = parseFloat(document.getElementById('manual-lng').value) || (75.7873 + (Math.random()-0.5)/100);
+      const level = document.getElementById('manual-level').value;
+      const id = 'AL-'+Date.now();
+      const alertObj = {id, deviceId:null, title:`${name} · ${level.toUpperCase()}`, desc:'Manual alert created by operator', lat, lng, level, time:Date.now()};
+      const alerts = loadAlerts(); alerts.push(alertObj); saveAlerts(alerts); renderAlerts(); log(`Manual alert created: ${id}`);
+      L.circle([lat,lng],{radius:60, color: level==='danger' ? '#ef4444' : '#f59e0b', fillOpacity:0.08}).addTo(map);
+    });
+
+    // Simulate an environmental broadcast
+    document.getElementById('btn-broadcast').addEventListener('click', ()=>{
+      log('Broadcast warning sent to all wristbands'); alert('Broadcast sent to all wristbands: Evacuate to safe zone');
+    });
+    document.getElementById('btn-evac').addEventListener('click', ()=>{ log('Evacuation protocol triggered'); alert('Evacuation protocol triggered — notify authorities and rescue teams'); });
+    document.getElementById('btn-clear').addEventListener('click', ()=>{ saveAlerts([]); renderAlerts(); log('Cleared all alerts'); });
+
+    // Export CSV
+    document.getElementById('btn-export').addEventListener('click', ()=>{
+      const ds = loadDevices(); const csv = ['id,name,lat,lng,battery,status', ...ds.map(d=>`${d.id},${d.name},${d.lat},${d.lng},${d.battery},${d.status}`)].join('\n');
+      const blob = new Blob([csv], {type:'text/csv'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='wristbands.csv'; a.click(); URL.revokeObjectURL(url);
+      log('Exported devices CSV');
+    });
+
+    document.getElementById('btn-download-log').addEventListener('click', ()=>{
+      const text = Array.from(logEl.children).map(n=>n.textContent).join('\n'); const blob = new Blob([text], {type:'text/plain'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='dashboard-log.txt'; a.click(); URL.revokeObjectURL(url);
+      log('Downloaded activity log');
+    });
+
+    // Simulate alerts button
+    document.getElementById('btn-simulate').addEventListener('click', ()=>{
+      // pick random device and make a warn-level alert
+      const ds = loadDevices(); const d = ds[Math.floor(Math.random()*ds.length)]; const lv = Math.random()>0.6 ? 'warn' : 'danger';
+      const a = {id:'AL-'+Date.now(), deviceId:d.id, title:`${d.name} · ${lv==='danger'?'SOS':'Warning'}`, desc: lv==='danger'? 'Severe condition detected' : 'Environmental alert', lat:d.lat + (Math.random()-0.5)/100, lng:d.lng + (Math.random()-0.5)/100, level:lv, time:Date.now()};
+      const alerts = loadAlerts(); alerts.push(a); saveAlerts(alerts); renderAlerts(); log(`Simulated alert ${a.id} (${lv})`);
+      L.circle([a.lat,a.lng],{radius:70,color: lv==='danger' ? '#ef4444' : '#f59e0b', fillOpacity:0.08}).addTo(map);
+      if(document.getElementById('auto-notify').checked) browserNotify(a.title,a.desc);
+    });
+
+    // Acknowledge all
+    document.getElementById('ack-all').addEventListener('click', ()=>{ saveAlerts([]); renderAlerts(); log('All alerts acknowledged by operator'); });
+
+    // Contact authorities (simulated contact form)
+    document.getElementById('contact-authorities').addEventListener('click', ()=>{ alert('Contacting local authorities and sending incident API payload... (simulated)'); log('Contacted authorities with current alert payload'); });
+
+    // Filter change
+    document.getElementById('filter-level').addEventListener('change', renderAlerts);
+
+    // Panic call helper for buttons inside dynamic content
+    window.ack = ack; window.panicCall = panicCall; window.centerDevice = centerDevice; window.toggleFakeAlert = toggleFakeAlert;
+
+    // Initialize
+    function init(){ seedDevices(); renderDevices(); renderAlerts(); nowEl.textContent = new Date().toLocaleString();
+      setInterval(()=>{ nowEl.textContent = new Date().toLocaleString(); },1000);
+
+      // Map markers from alerts
+      const al = loadAlerts(); al.forEach(a=>{ L.circle([a.lat,a.lng],{radius:60,color:a.level==='danger'?'#ef4444':'#f59e0b',fillOpacity:0.08}).addTo(map); });
+
+      // request notification permission on first load
+      if('Notification' in window && Notification.permission !== 'granted' && Notification.permission !== 'denied'){
+        Notification.requestPermission().then(p=>{ if(p==='granted') log('Browser notifications enabled'); });
+      }
+    }
+
+    // Simple persistence demo: allow adding/removing devices via console
+    window.addDevice = function(device){ const ds = loadDevices(); ds.push(device); saveDevices(ds); renderDevices(); log(`Added device ${device.id}`); }
+    window.removeDevice = function(id){ let ds = loadDevices(); ds = ds.filter(d=>d.id!==id); saveDevices(ds); renderDevices(); log(`Removed device ${id}`); }
+
+    // Quick CSV import (if needed): paste CSV in console and call importCSV
+    window.importCSV = function(csv){ const rows = csv.trim().split('\n').slice(1); const ds = rows.map(r=>{ const [id,name,lat,lng,battery,status] = r.split(','); return {id,name,lat:parseFloat(lat),lng:parseFloat(lng),battery:parseInt(battery),status}; }); saveDevices(ds); renderDevices(); log('Imported devices from CSV'); }
+
+    // Initial seed + render
+    init();
+  </script>
+
+</body>
+</html>
+
